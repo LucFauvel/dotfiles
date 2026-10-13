@@ -54,7 +54,12 @@ local menu = "~/.config/rofi/launchers/type-1/launcher.sh"
 hl.on("hyprland.start", function()
   hl.exec_cmd("waybar")
   hl.exec_cmd("hyprpaper")
-  hl.exec_cmd("gnome-keyring-daemon --start --components=pkcs11,secrets,ssh")
+  -- Not started here: gnome-keyring-daemon is already socket-activated by systemd
+  -- (gnome-keyring-daemon.socket) and unlocked by pam_gnome_keyring at login. A second
+  -- exec_cmd start here races that daemon and can make PAM's auto-unlock miss it.
+  -- The polkit agent's unit waits for graphical-session.target, which Hyprland doesn't
+  -- reach unless started through uwsm, so start it directly.
+  hl.exec_cmd("systemctl --user start hyprpolkitagent")
 end)
 
 -------------------
@@ -181,6 +186,8 @@ hl.bind(mainMod .. " + V", hl.dsp.window.float())
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo()) -- dwindle
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit")) -- dwindle
+-- Unlock the login keyring (pam-tpm-keyring) if something locked it.
+hl.bind(mainMod .. " + SHIFT + K", hl.dsp.exec_cmd("/usr/local/bin/unlock-keyring"))
 
 -- Toggle between US and Canadian French keyboard layouts
 hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout current next"))
