@@ -1,0 +1,4 @@
+# Lets the logged-in user control Razer lighting (~/.local/bin/razer-leds).
+# Matches only the mouse-type control interfaces, not the ones carrying keystrokes.
+SUBSYSTEM=="hidraw", DEVPATH=="*:1.2/0003:1532:0221.*", TAG+="uaccess"
+SUBSYSTEM=="hidraw", DEVPATH=="*:1.0/0003:1532:0C00.*", TAG+="uaccess"

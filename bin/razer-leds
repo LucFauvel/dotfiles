@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Turn Razer lighting off/on by hardware brightness: razer-leds off|on|status
+
+Only brightness is touched, so the effects/colours stored on the devices are kept.
+"off" saves the current brightness (on disk, so it survives a reboot), "on" restores it.
+Needs /etc/udev/rules.d/70-razer-leds.rules for access without root.
+Protocol: openrazer's razer_chroma_standard_{get,set}_led_brightness.
+"""
+import fcntl
+import glob
+import os
+import sys
+import time
+
+# name -> (USB product id, interface that carries the 90-byte control report)
+DEVICES = {"keyboard": ("0221", 2), "mousepad": ("0C00", 0)}
+STATE = os.path.expanduser("~/.local/state/razer-leds")
+VARSTORE, BACKLIGHT = 0x01, 0x05
+BUSY, OK = 0x01, 0x02
+
+
+def feature_ioctl(nr, size):  # _IOC(READ|WRITE, 'H', nr, size)
+    return (3 << 30) | (size << 16) | (ord("H") << 8) | nr
+
+
+def find(pid, iface):
+    for node in glob.glob("/sys/class/hidraw/hidraw*"):
+        path = os.path.realpath(node)
+        if f":1.{iface}/0003:1532:{pid}." in path:
+            return "/dev/" + os.path.basename(node)
+    return None
+
+
+def command(fd, cmd, *args):
+    """Send a class 0x03 command and return the reply's arguments."""
+    r = bytearray(90)
+    r[1], r[5], r[6], r[7] = 0xFF, 3, 0x03, cmd
+    r[8:8 + len(args)] = bytes(args)
+    for b in r[2:88]:
+        r[88] ^= b
+    # The leading 0 is the HID report number.
+    fcntl.ioctl(fd, feature_ioctl(0x06, 91), b"\0" + bytes(r))
+    for _ in range(20):
+        time.sleep(0.005)
+        buf = bytearray(91)
+        fcntl.ioctl(fd, feature_ioctl(0x07, 91), buf)
+        reply = buf[1:]
+        if reply[0] != BUSY and reply[6:8] == r[6:8]:
+            break
+    if reply[0] != OK or reply[6:8] != r[6:8]:
+        raise OSError(f"device rejected command (status {reply[0]:#x})")
+    return reply[8:]
+
+
+def get(fd):
+    return command(fd, 0x83, VARSTORE, BACKLIGHT)[2]
+
+
+def put(fd, value):
+    command(fd, 0x03, VARSTORE, BACKLIGHT, value)
+
+
+def run(action, name, dev):
+    saved = os.path.join(STATE, name)
+    fd = os.open(dev, os.O_RDWR)
+    try:
+        if action == "status":
+            print(f"{name}: brightness {get(fd)}/255 ({dev})")
+        elif action == "off":
+            level = get(fd)
+            if level:  # already off: keep the earlier saved level
+                with open(saved + ".tmp", "w") as f:
+                    f.write(str(level))
+                os.replace(saved + ".tmp", saved)
+                put(fd, 0)
+        elif os.path.exists(saved):
+            with open(saved) as f:
+                put(fd, int(f.read()))
+            os.remove(saved)
+    finally:
+        os.close(fd)
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in ("on", "off", "status"):
+        sys.exit("usage: razer-leds on|off|status")
+    os.makedirs(STATE, exist_ok=True)
+    failed = False
+    with open(os.path.join(STATE, "lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # a quick wake must wait for "off" to finish
+        for name, (pid, iface) in DEVICES.items():
+            dev = find(pid, iface)
+            if dev is None:
+                print(f"{name}: not connected", file=sys.stderr)
+                continue
+            try:
+                run(sys.argv[1], name, dev)
+            except (OSError, ValueError) as e:
+                print(f"{name}: {e}", file=sys.stderr)
+                failed = True
+    sys.exit(failed)
+
+
+if __name__ == "__main__":
+    main()

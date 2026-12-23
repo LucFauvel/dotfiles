@@ -18,6 +18,14 @@ if [ "$(uname -s)" = "Linux" ]; then
 
   ln -s ~/git/dotfiles/hypr/hyprland.lua ~/.config/hypr/hyprland.lua
 
+  # Screen + Razer lighting off when idle (needs the hypridle package)
+  ln -s ~/git/dotfiles/hypr/hypridle.conf ~/.config/hypr/hypridle.conf
+  mkdir -p ~/.local/bin
+  ln -s ~/git/dotfiles/bin/razer-leds ~/.local/bin/razer-leds
+  sudo install -m644 ~/git/dotfiles/hypr/70-razer-leds.rules /etc/udev/rules.d/
+  sudo udevadm control --reload
+  sudo udevadm trigger --action=add --subsystem-match=hidraw
+
   mkdir -p ~/.config/dunst
   ln -s ~/git/dotfiles/dunst/dunstrc ~/.config/dunst/dunstrc
 

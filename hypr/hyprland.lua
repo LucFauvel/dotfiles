@@ -54,6 +54,8 @@ local menu = "~/.config/rofi/launchers/type-1/launcher.sh"
 hl.on("hyprland.start", function()
   hl.exec_cmd("waybar")
   hl.exec_cmd("hyprpaper")
+  hl.exec_cmd("hypridle") -- screen off on inactivity, see hypridle.conf
+  hl.exec_cmd("~/.local/bin/razer-leds on") -- restore lighting if the last session ended while idle
   -- Not started here: gnome-keyring-daemon is already socket-activated by systemd
   -- (gnome-keyring-daemon.socket) and unlocked by pam_gnome_keyring at login. A second
   -- exec_cmd start here races that daemon and can make PAM's auto-unlock miss it.
